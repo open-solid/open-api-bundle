@@ -1,5 +1,19 @@
 components:
     schemas:
+        ErrorView:
+            description: 'Error response in the RFC 7807 problem details format.'
+            properties:
+                type:
+                    type: string
+                    default: 'https://tools.ietf.org/html/rfc2616#section-10'
+                title:
+                    type: string
+                status:
+                    type: integer
+                detail:
+                    type: string
+            type: object
+            readOnly: true
         BadRequestErrorView:
             properties:
                 type:
@@ -80,23 +94,39 @@ components:
             type: object
             readOnly: true
         ValidationViolationErrorView:
+            required:
+                - propertyPath
+                - title
+                - template
+                - parameters
             properties:
                 propertyPath:
+                    description: 'The path to the field or item at fault. Empty when the violation applies to the whole payload.'
                     type: string
                 title:
+                    description: 'A message that describes the violation.'
                     type: string
                 template:
+                    description: 'The message template, before its parameters are applied.'
                     type: string
                 parameters:
+                    description: 'The values applied to the message template, keyed by placeholder.'
                     type: object
                     additionalProperties:
                         type: string
                 type:
+                    description: 'A URI reference that identifies the failed rule.'
                     type: string
                     example: 'urn:uuid:9ff3fdc4-b214-49db-8718-39c315e33d45'
             type: object
             readOnly: true
     responses:
+        default:
+            description: 'Error'
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/ErrorView'
         '400':
             description: 'Bad request'
             content:

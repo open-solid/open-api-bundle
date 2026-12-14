@@ -95,6 +95,9 @@ return static function (ContainerConfigurator $container): void {
         ->set(Processors\CleanUnmerged::class)
             ->tag('openapi.processor', ['priority' => 15])
 
+        ->set(OAB\Processor\AugmentErrorResponses::class)
+            ->tag('openapi.processor', ['priority' => 12])
+
         ->set(OAB\Processor\PathDeciderProcessor::class)
             ->args([
                 tagged_iterator('routing.expression_language_provider'),

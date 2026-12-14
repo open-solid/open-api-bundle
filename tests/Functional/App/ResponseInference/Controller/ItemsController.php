@@ -36,6 +36,7 @@ class ItemsController
         responses: [
             new OA\Response(response: 201, description: 'The created item'),
             new OA\Response(response: 409, description: 'The item already exists'),
+            new OA\Response(response: 422, description: 'The item is not valid'),
         ],
     )]
     public function create(#[MapRequestPayload] ItemPayload $payload): ItemView

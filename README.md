@@ -76,6 +76,8 @@ class PostProductAction
   - Item types of arrays from `@return list<View>` (or the `itemsType` option)
   - Declared `responses` are merged with the inferred success response
   - `401` and `403` responses for operations with `security`
+  - A declared error response without a body gets a default one: the validation error with its
+    `violations` for `422`, the RFC 7807 problem details for a status code without a component response
   - Custom success status code with `statusCode: 202`, for the spec and the response
 - [x] Automatic controller response serialization (JSON format by default)
 - [ ] Generate new endpoints from API spec (WIP) (based on `open-solid/open-api-assistant-bundle`)
