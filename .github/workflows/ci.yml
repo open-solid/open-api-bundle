@@ -21,6 +21,7 @@ jobs:
           - '8.3'
           - '8.4'
           - '8.5'
+          - '8.6'
         dependencies:
           - highest
         include:
@@ -41,6 +42,12 @@ jobs:
 
       - name: Validate composer.json
         run: composer validate --strict --no-check-lock
+
+      # open-solid/callable-invoker requires PHP 8.4, so it cannot be in "require-dev".
+      # Without it, the tests of the controller decorators are skipped.
+      - name: Require the callable invoker
+        if: matrix.php != '8.2' && matrix.php != '8.3'
+        run: composer require --dev --no-update open-solid/callable-invoker:^0.2.1
 
       - name: Install dependencies
         uses: ramsey/composer-install@v3

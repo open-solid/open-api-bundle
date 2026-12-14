@@ -56,8 +56,12 @@ trait ApiRouteTrait
         public ?string $itemsType = null,
         public ?string $when = null,
         public ?int $statusCode = null,
+        public ?bool $pagination = null,
     ) {
-        self::$_blacklist = array_unique(array_merge(self::$_blacklist, ['route', 'itemsType', 'when', 'statusCode']));
+        self::$_blacklist = array_unique(array_merge(self::$_blacklist, ['route', 'itemsType', 'when', 'statusCode', 'pagination']));
+
+        // a paginator result is sent as a page; only #[GetCollection] does it by default
+        $this->pagination ??= $this instanceof GetCollection;
 
         parent::__construct(
             path: $path,

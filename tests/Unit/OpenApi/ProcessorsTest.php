@@ -16,6 +16,7 @@ namespace OpenSolid\Tests\OpenApiBundle\Unit\OpenApi;
 use OpenApi\Analysis;
 use OpenApi\Annotations as OA;
 use OpenApi\Attributes as OAT;
+use OpenApi\Attributes\PathParameter;
 use OpenApi\Context;
 use OpenApi\Generator;
 use OpenApi\Serializer;
@@ -29,6 +30,7 @@ use OpenSolid\OpenApiBundle\OpenApi\Processor\AugmentPathParameters;
 use OpenSolid\OpenApiBundle\OpenApi\Processor\AugmentQueryParameters;
 use OpenSolid\OpenApiBundle\OpenApi\Processor\AugmentSchemas;
 use OpenSolid\OpenApiBundle\OpenApi\Processor\CleanupAnnotations;
+use OpenSolid\OpenApiBundle\OpenApi\Resolver\PathParameterSchemaResolverInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -271,6 +273,63 @@ class ProcessorsTest extends TestCase
         $this->assertFalse($inferred->required);
     }
 
+    public function testAugmentQueryParametersUsesPathParameterSchemaResolvers(): void
+    {
+        $method = new \ReflectionMethod(ProcessorFixture::class, 'pathParameters');
+        $parameters = [];
+        foreach ($method->getParameters() as $reflector) {
+            $parameters[$reflector->getName()] = $parameter = 'query' === $reflector->getName() ? new OAT\QueryParameter(name: 'query') : new Path(name: $reflector->getName());
+            $parameter->_context = new Context(['reflector' => $reflector], $this->context());
+        }
+
+        $skipped = new class implements PathParameterSchemaResolverInterface {
+            public array $calls = [];
+
+            public function resolve(\ReflectionParameter $reflector, PathParameter $parameter): bool
+            {
+                $this->calls[] = $reflector->getName();
+
+                return false;
+            }
+        };
+        $resolved = new class implements PathParameterSchemaResolverInterface {
+            public function resolve(\ReflectionParameter $reflector, PathParameter $parameter): bool
+            {
+                if (ProcessorId::class !== $reflector->getType()->getName()) {
+                    return false;
+                }
+
+                $parameter->description = 'The identifier';
+                $parameter->schema->type = 'string';
+                $parameter->schema->format = 'uuid';
+
+                return true;
+            }
+        };
+        $unreachable = new class implements PathParameterSchemaResolverInterface {
+            public function resolve(\ReflectionParameter $reflector, PathParameter $parameter): bool
+            {
+                throw new \LogicException(\sprintf('The chain must stop before the "%s" parameter gets here.', $reflector->getName()));
+            }
+        };
+
+        (new AugmentQueryParameters([$skipped, $resolved]))->setGenerator(new Generator())(new Analysis(array_values($parameters), $this->context()));
+
+        // only path parameters typed with a class reach the resolvers
+        $this->assertSame(['id', 'other'], $skipped->calls);
+        $this->assertSame('string', $parameters['id']->schema->type);
+        $this->assertSame('uuid', $parameters['id']->schema->format);
+        $this->assertSame('The identifier', $parameters['id']->description);
+        $this->assertTrue(Undefined::isDefault($parameters['other']->schema->format));
+        $this->assertSame('string', $parameters['slug']->schema->type);
+
+        $typed = new Path(name: 'id', schema: new OAT\Schema(type: 'integer'));
+        $typed->_context = new Context(['reflector' => $method->getParameters()[0]], $this->context());
+        (new AugmentQueryParameters([$unreachable]))->setGenerator(new Generator())(new Analysis([$typed], $this->context()));
+
+        $this->assertSame('integer', $typed->schema->type);
+    }
+
     public function testAugmentParameterConstraintsMarksConstrainedParametersAsRequired(): void
     {
         $parameter = new OAT\QueryParameter(name: 'single', required: false);
@@ -398,6 +457,18 @@ class ProcessorFixture
 
     #[Assert\Regex('')]
     public ?string $emptyPattern = null;
+
+    public function pathParameters(ProcessorId $id, ProcessorOther $other, string $slug, ?ProcessorId $query = null): void
+    {
+    }
+}
+
+class ProcessorId
+{
+}
+
+class ProcessorOther
+{
 }
 
 class ProcessorQuery

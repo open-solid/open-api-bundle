@@ -1,7 +1,7 @@
 <?php
 
 use OpenSolid\OpenApiBundle\Controller\OpenApiController;
-use OpenSolid\OpenApiBundle\Generator;
+use OpenSolid\OpenApiBundle\Generators;
 use OpenSolid\OpenApiBundle\HttpKernel\Controller\ArgumentResolver\RequestPayloadArrayResolver;
 use OpenSolid\OpenApiBundle\HttpKernel\Controller\ControllerResultSubscriber;
 use OpenSolid\OpenApiBundle\HttpKernel\Controller\ValueResolver\ConstraintGuesser\NativeConstraintGuesser;
@@ -17,7 +17,7 @@ return static function (ContainerConfigurator $container): void {
     $container->services()
         ->set(OpenApiController::class)
             ->args([
-                service(Generator::class),
+                service(Generators::class),
             ])
             ->tag('controller.service_arguments')
 

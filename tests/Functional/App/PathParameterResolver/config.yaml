@@ -1,0 +1,9 @@
+imports:
+    - { resource: '../config.yaml' }
+
+services:
+    _defaults:
+        autoconfigure: true
+
+    OpenSolid\Tests\OpenApiBundle\Functional\App\PathParameterResolver\Resolver\ProductIdSchemaResolver: ~
+    OpenSolid\Tests\OpenApiBundle\Functional\App\PathParameterResolver\Resolver\SkuSchemaResolver: ~

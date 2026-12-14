@@ -16,6 +16,7 @@ namespace OpenSolid\OpenApiBundle\OpenApi\Analyser\Guesser;
 use Symfony\Component\TypeInfo\Type;
 use Symfony\Component\TypeInfo\Type\BuiltinType;
 use Symfony\Component\TypeInfo\Type\CollectionType;
+use Symfony\Component\TypeInfo\Type\GenericType;
 use Symfony\Component\TypeInfo\Type\NullableType;
 use Symfony\Component\TypeInfo\Type\ObjectType;
 use Symfony\Component\TypeInfo\TypeIdentifier;
@@ -50,6 +51,30 @@ final class CollectionItemsTypeGuesser
         }
 
         return self::toItemsType($type->getCollectionValueType());
+    }
+
+    /**
+     * Guesses a type argument of a generic return type, such as the "T" of "@return Result<T>".
+     *
+     * @return string|null a class name or an OpenAPI scalar type, null when the type argument is unknown
+     */
+    public static function guessTypeArgument(\ReflectionFunctionAbstract $reflector, int $index = 0): ?string
+    {
+        try {
+            $type = (self::$typeResolver ??= TypeResolver::create())->resolve($reflector);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        if ($type instanceof NullableType) {
+            $type = $type->getWrappedType();
+        }
+
+        if (!$type instanceof GenericType || !isset($type->getVariableTypes()[$index])) {
+            return null;
+        }
+
+        return self::toItemsType($type->getVariableTypes()[$index]);
     }
 
     private static function toItemsType(Type $type): ?string

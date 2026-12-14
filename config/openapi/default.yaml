@@ -74,6 +74,21 @@ components:
                     type: string
             type: object
             readOnly: true
+        TooManyRequestsErrorView:
+            properties:
+                type:
+                    type: string
+                    default: 'https://tools.ietf.org/html/rfc2616#section-10'
+                title:
+                    type: string
+                    default: 'Too Many Requests'
+                status:
+                    type: integer
+                    default: 429
+                detail:
+                    type: string
+            type: object
+            readOnly: true
         ValidationErrorView:
             properties:
                 type:
@@ -157,3 +172,15 @@ components:
                 application/json:
                     schema:
                         $ref: '#/components/schemas/ValidationErrorView'
+        '429':
+            description: 'Too many requests'
+            headers:
+                Retry-After:
+                    description: 'The number of seconds to wait before the next request.'
+                    schema:
+                        type: integer
+                        minimum: 0
+            content:
+                application/json:
+                    schema:
+                        $ref: '#/components/schemas/TooManyRequestsErrorView'

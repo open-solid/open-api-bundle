@@ -15,6 +15,7 @@ namespace OpenSolid\Tests\OpenApiBundle\Unit\OpenApi;
 
 use OpenApi\Analysers\AttributeAnnotationFactory;
 use OpenApi\Analysers\ReflectionAnalyser;
+use OpenApi\Annotations as OA;
 use OpenApi\Context;
 use OpenApi\Generator;
 use OpenSolid\OpenApiBundle\OpenApi\Analyser\ResolvableAnalyser;
@@ -53,6 +54,24 @@ class AnalyserTest extends TestCase
         $this->expectExceptionMessage('Only OpenAPI files with no paths are supported.');
 
         (new SerializedAnalyser())->fromFile(__DIR__.'/Fixtures/with_paths.yaml', new Context());
+    }
+
+    public function testSerializedAnalyserKeepsNestedAnnotationsNested(): void
+    {
+        $analysis = (new SerializedAnalyser())->fromFile(__DIR__.'/Fixtures/with_nested.yaml', new Context());
+
+        $topLevel = [];
+        foreach ($analysis->annotations as $annotation) {
+            if (!$annotation->_context->is('nested')) {
+                $topLevel[] = $annotation::class;
+            }
+        }
+        sort($topLevel);
+
+        // the header, the media type and the schemas inside the response are not top level
+        $this->assertSame([OA\Info::class, OA\OpenApi::class, OA\Response::class, OA\Schema::class], $topLevel);
+        $this->assertCount(1, $analysis->getAnnotationsOfType(OA\Header::class));
+        $this->assertTrue(current($analysis->getAnnotationsOfType(OA\Header::class))->_context->is('nested'));
     }
 
     public function testSerializedAnalyserIgnoresTheGenerator(): void

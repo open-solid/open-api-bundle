@@ -1,0 +1,14 @@
+store:
+    resource:
+        path: ./Store/Controller/
+        namespace: OpenSolid\Tests\OpenApiBundle\Functional\App\Audiences\Store\Controller
+    type: attribute
+
+partner:
+    resource:
+        path: ./Partner/Controller/
+        namespace: OpenSolid\Tests\OpenApiBundle\Functional\App\Audiences\Partner\Controller
+    type: attribute
+
+openapi:
+    resource: '@OpenApiBundle/config/routes.php'

@@ -65,6 +65,7 @@ return static function (ContainerConfigurator $container): void {
             ->tag('openapi.processor', ['priority' => 44])
 
         ->set(OAB\Processor\AugmentQueryParameters::class)
+            ->args([tagged_iterator('openapi.path_parameter_schema_resolver')])
             ->tag('openapi.processor', ['priority' => 43])
 
         ->set(OAB\Processor\AugmentParameterConstraints::class)

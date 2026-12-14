@@ -17,9 +17,11 @@ use OpenApi\Analysers\AttributeAnnotationFactory;
 use OpenApi\Analysers\ReflectionAnalyser;
 use OpenSolid\OpenApiBundle\Controller\OpenApiController;
 use OpenSolid\OpenApiBundle\Generator;
+use OpenSolid\OpenApiBundle\Generators;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
@@ -75,8 +77,25 @@ class OpenApiControllerTest extends TestCase
         $this->assertStringContainsString('OpenAPI spec is invalid.', $content);
     }
 
-    private function createGenerator(string $path, ?NullLogger $logger = null): Generator
+    #[DataProvider('provideActions')]
+    public function testUnknownAudience(string $action): void
     {
-        return new Generator(new ReflectionAnalyser([new AttributeAnnotationFactory()]), [], [$path], $logger);
+        $controller = new OpenApiController($this->createGenerator(__DIR__.'/Fixtures/Invalid'));
+
+        $this->expectException(NotFoundHttpException::class);
+        $this->expectExceptionMessage('Unknown OpenAPI audience "partner". Declared audiences are: "default".');
+
+        match ($action) {
+            'index' => $controller->index($this->createStub(UrlGeneratorInterface::class), 'partner'),
+            'jsonSchema' => $controller->jsonSchema(new Request(), 'Foo', 'partner'),
+            default => $controller->{$action}('partner'),
+        };
+    }
+
+    private function createGenerator(string $path, ?NullLogger $logger = null): Generators
+    {
+        $generator = new Generator(new ReflectionAnalyser([new AttributeAnnotationFactory()]), [], [$path], $logger);
+
+        return new Generators(new ServiceLocator(['default' => static fn (): Generator => $generator]), 'default', ['default']);
     }
 }

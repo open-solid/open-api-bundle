@@ -79,8 +79,233 @@ class PostProductAction
   - A declared error response without a body gets a default one: the validation error with its
     `violations` for `422`, the RFC 7807 problem details for a status code without a component response
   - Custom success status code with `statusCode: 202`, for the spec and the response
+  - `429` response for operations with the `#[RateLimit]` attribute of Symfony
+  - Custom schema for a path parameter typed with a class, with a path parameter schema resolver
 - [x] Automatic controller response serialization (JSON format by default)
+- [x] Pagination with `#[GetCollection]`: a paginator result becomes a page with `items` and `totalItems`
+- [x] Get-or-create operations: a `GetOrCreateResource` result sends `200` or `201`
+- [x] Custom status code, headers and cookies with a `ResponseOptions` result
+- [x] One OpenAPI document for each audience (for example `store` and `partner`)
+- [x] Optional controller decorators that stream the JSON responses (based on `open-solid/callable-invoker`
+  and `symfony/json-streamer`)
 - [ ] Generate new endpoints from API spec (WIP) (based on `open-solid/open-api-assistant-bundle`)
+
+## Pagination
+
+Return a `PaginatorInterface` from a `#[GetCollection]` operation. Add the `PaginationParams` trait
+to the query class for the `page` and `itemsPerPage` query parameters:
+
+```php
+use OpenSolid\OpenApiBundle\Model\PaginationParams;
+use OpenSolid\OpenApiBundle\Model\PaginatorInterface;
+use OpenSolid\OpenApiBundle\Routing\Attribute\GetCollection;
+use Symfony\Component\HttpKernel\Attribute\MapQueryString;
+
+class FindProductsQuery
+{
+    use PaginationParams;
+}
+
+class FindProductsAction
+{
+    /**
+     * @return PaginatorInterface<ProductView>
+     */
+    #[GetCollection('/products')]
+    public function __invoke(#[MapQueryString] ?FindProductsQuery $query = null): PaginatorInterface
+    {
+        // ...
+    }
+}
+```
+
+The response is a page, and the spec describes it:
+
+```json
+{"items": [{"name": "Chair"}, {"name": "Desk"}], "totalItems": 42}
+```
+
+The `PaginationParams` trait also validates the two parameters: `page` is 1 or more, and
+`itemsPerPage` is from 1 to 100.
+
+`PaginatorInterface` is a `Traversable` with one more method, `getTotalItems()`. Implement it for
+your storage. The `@return` docblock gives the type of the items. With `pagination: false`, or with
+another route attribute such as `#[Get]`, the response is the list of items only.
+
+## Get or Create
+
+Return a `GetOrCreateResource` when the operation returns a resource it found, or the resource it
+created. The response status code is `200` or `201`, and the spec has the two responses:
+
+```php
+use OpenSolid\OpenApiBundle\Model\GetOrCreateResource;
+
+/**
+ * @return GetOrCreateResource<ProductView>
+ */
+#[Put('/products/{id}')]
+public function __invoke(#[Path] string $id, #[Payload] ProductPayload $payload): GetOrCreateResource
+{
+    // return GetOrCreateResource::existing($view) or GetOrCreateResource::created($view)
+}
+```
+
+## Response Options
+
+Return a `ResponseOptions` to set the status code, the headers or the cookies of the response. The
+bundle serializes the result as usual:
+
+```php
+use OpenSolid\OpenApiBundle\Model\ResponseOptions;
+
+#[Post('/products/import', statusCode: 202)]
+public function __invoke(): ResponseOptions
+{
+    return new ResponseOptions($view, statusCode: 202, headers: ['X-Import' => 'queued']);
+}
+```
+
+The spec cannot know the body of a `ResponseOptions` result. Declare it with `responses`.
+
+## Rate Limits
+
+An operation with the `#[RateLimit]` attribute of Symfony (8.1 or higher) gets a `429` response in
+the spec, with the `Retry-After` header. The attribute can be on the controller class or on the
+method, and its `methods` option is respected. A declared `429` response is not replaced.
+
+## Path Parameter Schema Resolvers
+
+A path parameter typed with a class, such as a value object, needs a schema. Implement
+`PathParameterSchemaResolverInterface` to describe it. The service is tagged automatically:
+
+```php
+use OpenApi\Attributes\PathParameter;
+use OpenSolid\OpenApiBundle\OpenApi\Resolver\PathParameterSchemaResolverInterface;
+
+final class ProductIdSchemaResolver implements PathParameterSchemaResolverInterface
+{
+    public function resolve(\ReflectionParameter $reflector, PathParameter $parameter): bool
+    {
+        $type = $reflector->getType();
+
+        if (!$type instanceof \ReflectionNamedType || ProductId::class !== $type->getName()) {
+            return false; // the next resolver tries
+        }
+
+        $parameter->description = 'The product identifier';
+        $parameter->schema->type = 'string';
+        $parameter->schema->format = 'uuid';
+
+        return true; // the chain stops
+    }
+}
+```
+
+The resolver describes the parameter in the spec only. To get the value object in the controller,
+add a value resolver of Symfony.
+
+## Audiences
+
+One application can build one standalone OpenAPI document for each audience:
+
+```yaml
+# config/packages/openapi.yaml
+openapi:
+    default_audience: store # default: the first audience
+    audiences:
+        store:
+            paths:
+                - '%kernel.project_dir%/src/Api/Store'
+                - '%kernel.project_dir%/config/openapi/store.yaml'
+        partner:
+            paths:
+                - '%kernel.project_dir%/src/Api/Partner'
+                - '%kernel.project_dir%/config/openapi/partner.yaml'
+```
+
+- An audience scans only its own `paths`: directories and OpenAPI files. It gets nothing from
+  another audience, so repeat the shared paths. The `default_path` option is not used.
+- The root `paths` option cannot be set together with `audiences`.
+- An audience name starts with a letter. Then it has letters, digits, `-` and `_` only.
+- Without `audiences`, the bundle builds a single document, as before. Its audience name is `default`.
+
+| Route | Path | Document |
+|-------|------|----------|
+| `openapi`, `openapi_json`, `openapi_yaml`, `openapi_json_schema` | `/`, `/openapi.json`, `/openapi.yaml`, `/schema/{name}` | The default audience |
+| `openapi_audience` | `/openapi/{audience}` | Swagger UI of an audience |
+| `openapi_audience_json`, `openapi_audience_yaml` | `/openapi/{audience}.json`, `/openapi/{audience}.yaml` | The spec of an audience |
+| `openapi_audience_json_schema` | `/openapi/{audience}/schema/{name}` | One JSON schema of an audience |
+
+An unknown audience returns `404`.
+
+The bundle routes give the documents of all the audiences, and the Swagger UI shows a link to each
+audience. The bundle does not hide an audience. To keep a document private, protect its paths, for
+example `/openapi/internal`, with the `access_control` option of the security configuration.
+
+```bash
+php bin/console openapi:export                                      # the default audience
+php bin/console openapi:export --audience=partner -o partner.yaml   # one audience
+php bin/console openapi:export --all -o openapi.yaml                # openapi.yaml and openapi.partner.yaml
+```
+
+The `Generators` service holds one `Generator` for each audience. To autowire the generator of one
+audience, name the argument after it: `Generator $partnerGenerator`. A `Generator` argument with
+another name gets the default audience.
+
+## Controller Decorators
+
+By default, a kernel listener serializes the controller results with the Symfony Serializer. As an
+option, the controller decorators can do this work. They stream the JSON response with the Symfony
+JSON streamer, so a large collection is not held in memory:
+
+```bash
+composer require open-solid/callable-invoker symfony/json-streamer
+```
+
+```yaml
+# config/packages/openapi.yaml
+openapi:
+    decorators: true # default: false
+    cache_headers:
+        vary: ['Content-Type', 'Authorization', 'Origin'] # default
+```
+
+Register `OpenSolid\CallableInvoker\CallableInvokerBundle` in `config/bundles.php`. The package
+`open-solid/callable-invoker` requires PHP 8.4 or higher.
+
+The decorators run for the controllers with a route attribute of this bundle, when the request wants
+JSON. Any other request stays with the kernel listener. A higher priority is nearer to the controller:
+
+| Priority | Decorator | Purpose |
+|----------|-----------|---------|
+| 100 | `ApiEarlyResponseDecorator` | Ends the chain for a `Response` or `void` result. Resolves the return type |
+| 0 | `ApiGetOrCreateResourceDecorator` | Unwraps a `GetOrCreateResource` result |
+| 0 | `ApiPaginationDecorator` | Makes the page of a `PaginatorInterface` result |
+| -100 | `ApiResponseDecorator` | Streams the result as JSON |
+| -200 | `ApiVaryHeaderDecorator` | Adds the `Vary` header |
+
+Add your own step with a `callable_invoker.decorator` service in the `kernel.controller` group.
+
+The JSON streamer does not use the Symfony Serializer. Serializer normalizers and groups, also the
+`groups` option of `#[Property]`, have no effect on a streamed response. Add `#[JsonStreamable]` to
+the response classes to prepare their stream writers during cache warm-up.
+
+The JSON streamer writes the properties of the types it knows, not those of the values:
+
+- For the result of the controller, the type is the class of the result when the return type is an
+  interface or a parent class.
+- For a value inside the result, such as an item of a collection or a property, the type is the
+  declared one. Declare the class that you return, for example `@return PaginatorInterface<ProductView>`.
+- Without the type of the items, each item goes through `json_encode()`.
+- A `Traversable` result without a collection type, such as a generator in a `ResponseOptions`, is
+  sent as a JSON array. To change this, set the `type` argument of `ResponseOptions`.
+
+## Upgrade notes for audiences
+
+- `OpenApiController` and `ExportOpenApiCommand` now get the `Generators` service in their
+  constructor, not a `Generator`.
+- The `openapi.generator` service and the `Generator` autowiring alias stay. They point to the
+  default audience.
 
 ## Upgrade to swagger-php v6
 

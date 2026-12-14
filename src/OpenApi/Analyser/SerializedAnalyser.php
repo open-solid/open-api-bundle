@@ -52,15 +52,14 @@ readonly class SerializedAnalyser implements AnalyserInterface
             throw new \InvalidArgumentException('Only OpenAPI files with no paths are supported.');
         }
 
+        // Only the direct children of the document and of its components are top level
+        // annotations. The serializer gives the same context to all of them, so the nested
+        // ones get a nested context here, or they are merged into the components too.
         $annotations = [];
-        foreach ($openapi->_context?->annotations ?? [] as $annotation) {
-            if ($annotation instanceof OA\Components) {
-                continue;
-            }
-            if ($annotation instanceof OA\AbstractAnnotation
-                && (in_array(OpenApi::class, $annotation::$_parents, true)
-                    || in_array(OA\Components::class, $annotation::$_parents, true))) {
-                $annotations[] = $annotation;
+        foreach ($this->childrenOf($openapi) as $annotation) {
+            foreach ($annotation instanceof OA\Components ? $this->childrenOf($annotation) : [$annotation] as $child) {
+                $this->markChildrenAsNested($child);
+                $annotations[] = $child;
             }
         }
 
@@ -72,5 +71,34 @@ readonly class SerializedAnalyser implements AnalyserInterface
         }
 
         return new Analysis($annotations, $context);
+    }
+
+    /**
+     * @return list<OA\AbstractAnnotation>
+     */
+    private function childrenOf(OA\AbstractAnnotation $annotation): array
+    {
+        $children = [];
+        foreach (get_object_vars($annotation) as $property => $value) {
+            if (\in_array($property, $annotation::$_blacklist, true)) {
+                continue;
+            }
+
+            foreach (\is_array($value) ? $value : [$value] as $item) {
+                if ($item instanceof OA\AbstractAnnotation) {
+                    $children[] = $item;
+                }
+            }
+        }
+
+        return $children;
+    }
+
+    private function markChildrenAsNested(OA\AbstractAnnotation $parent): void
+    {
+        foreach ($this->childrenOf($parent) as $child) {
+            $child->_context = new Context(['nested' => $parent], $child->_context);
+            $this->markChildrenAsNested($child);
+        }
     }
 }

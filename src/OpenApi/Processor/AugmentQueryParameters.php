@@ -15,11 +15,13 @@ namespace OpenSolid\OpenApiBundle\OpenApi\Processor;
 
 use OpenApi\Analysis;
 use OpenApi\Annotations as OA;
+use OpenApi\Attributes\PathParameter;
 use OpenApi\Context;
 use OpenApi\GeneratorAwareInterface;
 use OpenApi\GeneratorAwareTrait;
 use OpenApi\Processors\Concerns\DocblockTrait;
 use OpenApi\Undefined;
+use OpenSolid\OpenApiBundle\OpenApi\Resolver\PathParameterSchemaResolverInterface;
 
 /**
  * Fills gaps left by AugmentParameters for parameters backed by a ReflectionParameter or
@@ -47,6 +49,14 @@ class AugmentQueryParameters implements ProcessorInterface, GeneratorAwareInterf
      * Schema keywords copied from the inferred type. Mirrors swagger-php's own AugmentParameters.
      */
     private const INFERRED_KEYWORDS = ['type', 'format', 'items', 'enum', 'oneOf', 'allOf', 'anyOf', 'ref'];
+
+    /**
+     * @param iterable<PathParameterSchemaResolverInterface> $pathParameterSchemaResolvers
+     */
+    public function __construct(
+        private readonly iterable $pathParameterSchemaResolvers = [],
+    ) {
+    }
 
     public function __invoke(Analysis $analysis): void
     {
@@ -108,6 +118,19 @@ class AugmentQueryParameters implements ProcessorInterface, GeneratorAwareInterf
     ): void {
         if (!Undefined::isDefault($schema->type) || !Undefined::isDefault($schema->ref)) {
             return;
+        }
+
+        // a path parameter typed with a class, such as a value object, goes to the resolvers first
+        if ($parameter instanceof PathParameter
+            && $reflector instanceof \ReflectionParameter
+            && $type instanceof \ReflectionNamedType
+            && !$type->isBuiltin()
+        ) {
+            foreach ($this->pathParameterSchemaResolvers as $resolver) {
+                if ($resolver->resolve($reflector, $parameter)) {
+                    return;
+                }
+            }
         }
 
         // A throwaway schema keeps the resolver from writing keywords a parameter must not
