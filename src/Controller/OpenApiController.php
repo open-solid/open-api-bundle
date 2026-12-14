@@ -14,7 +14,8 @@ declare(strict_types=1);
 namespace OpenSolid\OpenApiBundle\Controller;
 
 use OpenApi\Annotations as OA;
-use OpenSolid\OpenApiBundle\Generator;
+use OpenSolid\OpenApiBundle\Exception\UnknownAudienceException;
+use OpenSolid\OpenApiBundle\Generators;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -26,55 +27,55 @@ readonly class OpenApiController
     private string $template;
 
     public function __construct(
-        private Generator $generator,
+        private Generators $generators,
         ?string $template = null,
     ) {
         $this->template = $template ?? \dirname(__DIR__, 2).'/templates/openapi_ui.html.php';
     }
 
-    public function index(UrlGeneratorInterface $urlGenerator): Response
+    public function index(UrlGeneratorInterface $urlGenerator, ?string $audience = null): Response
     {
-        if (null === $openapi = $this->generator->generate()) {
-            throw new NotFoundHttpException('OpenAPI spec not found.');
-        }
+        $openapi = $this->generate($audience);
 
         $validationErrors = implode("\n", $this->validate($openapi));
 
+        // the links to the documents of the other audiences
+        $audiences = [];
+        if (\count($this->generators->getAudiences()) > 1) {
+            foreach ($this->generators->getAudiences() as $name) {
+                $audiences[$name] = $name === $this->generators->getDefaultAudience()
+                    ? $urlGenerator->generate('openapi', [], UrlGeneratorInterface::RELATIVE_PATH)
+                    : $urlGenerator->generate('openapi_audience', ['audience' => $name], UrlGeneratorInterface::RELATIVE_PATH);
+            }
+        }
+
         $content = $this->render($this->template, [
-            'url' => $urlGenerator->generate('openapi_json', [], UrlGeneratorInterface::RELATIVE_PATH),
+            'url' => null === $audience
+                ? $urlGenerator->generate('openapi_json', [], UrlGeneratorInterface::RELATIVE_PATH)
+                : $urlGenerator->generate('openapi_audience_json', ['audience' => $audience], UrlGeneratorInterface::RELATIVE_PATH),
             'validation_errors' => $validationErrors,
+            'audience' => $audience ?? $this->generators->getDefaultAudience(),
+            'audiences' => $audiences,
         ]);
 
         return new Response($content);
     }
 
-    public function yaml(): Response
+    public function yaml(?string $audience = null): Response
     {
-        if (null === $openapi = $this->generator->generate()) {
-            throw new NotFoundHttpException('OpenAPI spec not found.');
-        }
-
-        return new Response($openapi->toYaml(), 200, [
+        return new Response($this->generate($audience)->toYaml(), 200, [
             'Content-Type' => 'application/x-yaml',
         ]);
     }
 
-    public function json(): JsonResponse
+    public function json(?string $audience = null): JsonResponse
     {
-        if (null === $openapi = $this->generator->generate()) {
-            throw new NotFoundHttpException('OpenAPI spec not found.');
-        }
-
-        return new JsonResponse($openapi->toJson(), json: true);
+        return new JsonResponse($this->generate($audience)->toJson(), json: true);
     }
 
-    public function jsonSchema(Request $request, string $name): JsonResponse
+    public function jsonSchema(Request $request, string $name, ?string $audience = null): JsonResponse
     {
-        if (null === $openapi = $this->generator->generate()) {
-            throw new NotFoundHttpException('OpenAPI spec not found.');
-        }
-
-        $openapi = json_decode($openapi->toJson(JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+        $openapi = json_decode($this->generate($audience)->toJson(JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
         $schema = $openapi['components']['schemas'][$name] ?? throw new NotFoundHttpException(sprintf('Schema "%s" not found.', $name));
 
         $data = [
@@ -83,6 +84,20 @@ readonly class OpenApiController
         ] + $schema;
 
         return new JsonResponse($data);
+    }
+
+    /**
+     * @param string|null $audience null for the default audience
+     */
+    private function generate(?string $audience): OA\OpenApi
+    {
+        try {
+            $generator = $this->generators->get($audience);
+        } catch (UnknownAudienceException $e) {
+            throw new NotFoundHttpException($e->getMessage(), $e);
+        }
+
+        return $generator->generate() ?? throw new NotFoundHttpException('OpenAPI spec not found.');
     }
 
     /**

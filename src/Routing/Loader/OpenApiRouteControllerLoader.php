@@ -13,7 +13,9 @@ declare(strict_types=1);
 
 namespace OpenSolid\OpenApiBundle\Routing\Loader;
 
+use OpenSolid\OpenApiBundle\HttpKernel\Controller\ControllerOperation;
 use Symfony\Bundle\FrameworkBundle\Routing\AttributeRouteControllerLoader;
+use Symfony\Component\Routing\Route;
 
 class OpenApiRouteControllerLoader extends AttributeRouteControllerLoader
 {
@@ -29,6 +31,27 @@ class OpenApiRouteControllerLoader extends AttributeRouteControllerLoader
         $this->routeAttributeClass = $class;
 
         parent::setRouteAttributeClass($class);
+    }
+
+    protected function configureRoute(Route $route, \ReflectionClass $class, \ReflectionMethod $method, object $attr): void
+    {
+        parent::configureRoute($route, $class, $method, $attr);
+
+        // One controller with several operations: when they do not agree on the pagination,
+        // each route tells which one it is.
+        $paginations = [];
+        foreach ($method->getAttributes($this->routeAttributeClass, \ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
+            $paginations[] = self::isPaginated($attribute->newInstance());
+        }
+
+        if (\count(array_unique($paginations)) > 1) {
+            $route->setDefault(ControllerOperation::PAGINATION_ATTRIBUTE, self::isPaginated($attr));
+        }
+    }
+
+    private static function isPaginated(object $attribute): bool
+    {
+        return property_exists($attribute, 'pagination') && $attribute->pagination;
     }
 
     private function isOpenApiController(mixed $resource): bool

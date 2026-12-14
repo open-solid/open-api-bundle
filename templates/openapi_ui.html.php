@@ -34,6 +34,21 @@ if ($validation_errors) { ?>
     </div>
     <?php
 } ?>
+<?php
+if ($audiences ?? []) { ?>
+    <div class="swagger-ui">
+        <div class="wrapper">
+            <nav class="audiences" style="padding-top: 20px">
+                <?php
+                foreach ($audiences as $name => $link) { ?>
+                    <a class="link" href="<?= htmlspecialchars($link, \ENT_QUOTES) ?>" style="margin-right: 16px;<?= $name === $audience ? ' font-weight: bold' : '' ?>"><?= htmlspecialchars($name, \ENT_QUOTES) ?></a>
+                    <?php
+                } ?>
+            </nav>
+        </div>
+    </div>
+    <?php
+} ?>
 <div id="swagger-ui"></div>
 <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@latest/swagger-ui-bundle.min.js"></script>
 <script>

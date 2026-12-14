@@ -1,0 +1,267 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "API Documentation",
+        "version": "1.0.0"
+    },
+    "servers": [
+        {
+            "url": "/"
+        }
+    ],
+    "paths": {
+        "/search": {
+            "get": {
+                "operationId": "a794beef36876395bb6d381670ef5f24",
+                "responses": {
+                    "204": {
+                        "description": "Successful"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/400"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/404"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    }
+                }
+            }
+        },
+        "/search/slow": {
+            "get": {
+                "operationId": "73d0a1d09b5eeb11d071e864ceae8660",
+                "responses": {
+                    "204": {
+                        "description": "Successful"
+                    },
+                    "429": {
+                        "description": "Wait before the next search",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TooManyRequestsErrorView"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/search/index": {
+            "post": {
+                "operationId": "6affb54c7804ccc3a4c7654470a907e3",
+                "responses": {
+                    "204": {
+                        "description": "Successful"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/400"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/422"
+                    }
+                }
+            }
+        },
+        "/search/reindex": {
+            "post": {
+                "operationId": "d85eaf249bcbecc50f44c7ef33d4fece",
+                "responses": {
+                    "204": {
+                        "description": "Successful"
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/400"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/422"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/429"
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "BadRequestErrorView": {
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "default": "https://tools.ietf.org/html/rfc2616#section-10"
+                    },
+                    "title": {
+                        "type": "string",
+                        "default": "Bad Request"
+                    },
+                    "status": {
+                        "type": "integer",
+                        "default": 400
+                    },
+                    "detail": {
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "readOnly": true
+            },
+            "NotFoundErrorView": {
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "default": "https://tools.ietf.org/html/rfc2616#section-10"
+                    },
+                    "title": {
+                        "type": "string",
+                        "default": "Not Found"
+                    },
+                    "status": {
+                        "type": "integer",
+                        "default": 404
+                    },
+                    "detail": {
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "readOnly": true
+            },
+            "TooManyRequestsErrorView": {
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "default": "https://tools.ietf.org/html/rfc2616#section-10"
+                    },
+                    "title": {
+                        "type": "string",
+                        "default": "Too Many Requests"
+                    },
+                    "status": {
+                        "type": "integer",
+                        "default": 429
+                    },
+                    "detail": {
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "readOnly": true
+            },
+            "ValidationErrorView": {
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "default": "https://symfony.com/errors/validation"
+                    },
+                    "title": {
+                        "type": "string",
+                        "default": "Validation Failed"
+                    },
+                    "status": {
+                        "type": "integer",
+                        "default": 422
+                    },
+                    "detail": {
+                        "type": "string"
+                    },
+                    "violations": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ValidationViolationErrorView"
+                        }
+                    }
+                },
+                "type": "object",
+                "readOnly": true
+            },
+            "ValidationViolationErrorView": {
+                "required": [
+                    "propertyPath",
+                    "title",
+                    "template",
+                    "parameters"
+                ],
+                "properties": {
+                    "propertyPath": {
+                        "description": "The path to the field or item at fault. Empty when the violation applies to the whole payload.",
+                        "type": "string"
+                    },
+                    "title": {
+                        "description": "A message that describes the violation.",
+                        "type": "string"
+                    },
+                    "template": {
+                        "description": "The message template, before its parameters are applied.",
+                        "type": "string"
+                    },
+                    "parameters": {
+                        "description": "The values applied to the message template, keyed by placeholder. A value is a string or a number.",
+                        "type": "object",
+                        "additionalProperties": true
+                    },
+                    "type": {
+                        "description": "A URI reference that identifies the failed rule.",
+                        "type": "string",
+                        "example": "urn:uuid:9ff3fdc4-b214-49db-8718-39c315e33d45"
+                    }
+                },
+                "type": "object",
+                "readOnly": true
+            }
+        },
+        "responses": {
+            "400": {
+                "description": "Bad request",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/BadRequestErrorView"
+                        }
+                    }
+                }
+            },
+            "404": {
+                "description": "Not found",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/NotFoundErrorView"
+                        }
+                    }
+                }
+            },
+            "422": {
+                "description": "Validation error",
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/ValidationErrorView"
+                        }
+                    }
+                }
+            },
+            "429": {
+                "description": "Too many requests",
+                "headers": {
+                    "Retry-After": {
+                        "description": "The number of seconds to wait before the next request.",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    }
+                },
+                "content": {
+                    "application/json": {
+                        "schema": {
+                            "$ref": "#/components/schemas/TooManyRequestsErrorView"
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

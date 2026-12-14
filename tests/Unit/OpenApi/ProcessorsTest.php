@@ -16,6 +16,7 @@ namespace OpenSolid\Tests\OpenApiBundle\Unit\OpenApi;
 use OpenApi\Analysis;
 use OpenApi\Annotations as OA;
 use OpenApi\Attributes as OAT;
+use OpenApi\Attributes\PathParameter;
 use OpenApi\Context;
 use OpenApi\Generator;
 use OpenApi\Serializer;
@@ -23,11 +24,13 @@ use OpenApi\Undefined;
 use OpenSolid\OpenApiBundle\Attribute\Path;
 use OpenSolid\OpenApiBundle\OpenApi\Constraint\ConstraintSchemaApplier;
 use OpenSolid\OpenApiBundle\OpenApi\Processor\AugmentEnumSchemas;
+use OpenSolid\OpenApiBundle\OpenApi\Processor\AugmentErrorResponses;
 use OpenSolid\OpenApiBundle\OpenApi\Processor\AugmentParameterConstraints;
 use OpenSolid\OpenApiBundle\OpenApi\Processor\AugmentPathParameters;
 use OpenSolid\OpenApiBundle\OpenApi\Processor\AugmentQueryParameters;
 use OpenSolid\OpenApiBundle\OpenApi\Processor\AugmentSchemas;
 use OpenSolid\OpenApiBundle\OpenApi\Processor\CleanupAnnotations;
+use OpenSolid\OpenApiBundle\OpenApi\Resolver\PathParameterSchemaResolverInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -125,6 +128,103 @@ class ProcessorsTest extends TestCase
         $this->assertTrue(Undefined::isDefault($components->schemas, $components->responses, $components->parameters));
     }
 
+    public function testAugmentErrorResponsesWithoutComponentResponses(): void
+    {
+        $analysis = new Analysis([], $this->context());
+        (new AugmentErrorResponses())($analysis);
+
+        $this->assertNull($analysis->openapi);
+
+        $analysis = $this->analysis('{"openapi": "3.1.0", "info": {"title": "t", "version": "1"}, "paths": {"/foo": {"get": {"responses": {"409": {"description": "Conflict"}}}}}}');
+        (new AugmentErrorResponses())($analysis);
+
+        $this->assertTrue(Undefined::isDefault(current(current($analysis->openapi->paths)->get->responses)->content));
+    }
+
+    public function testAugmentErrorResponsesAddsDefaultBody(): void
+    {
+        $analysis = $this->analysis(<<<'JSON'
+            {
+                "openapi": "3.1.0",
+                "info": {"title": "t", "version": "1"},
+                "paths": {
+                    "/foo": {
+                        "post": {
+                            "responses": {
+                                "201": {"description": "Created"},
+                                "400": {"$ref": "#/components/responses/400"},
+                                "404": {"description": "Declared body", "content": {"text/plain": {"schema": {"type": "string"}}}},
+                                "409": {"description": "Conflict"},
+                                "418": {"description": "No body in the component response"},
+                                "422": {"description": "Not valid"},
+                                "500": {"description": "Inline schema in the component response"},
+                                "default": {"description": "Not a status code"}
+                            }
+                        },
+                        "head": {
+                            "responses": {
+                                "404": {"description": "Not found"}
+                            }
+                        },
+                        "get": {}
+                    }
+                },
+                "components": {
+                    "responses": {
+                        "default": {"description": "Error", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+                        "418": {"description": "Teapot"},
+                        "422": {"description": "Custom", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CustomValidationError"}}, "application/xml": {"schema": {"$ref": "#/components/schemas/CustomValidationError"}}}},
+                        "500": {"description": "Inline", "content": {"application/json": {"schema": {"type": "object"}}, "text/plain": {}}}
+                    }
+                }
+            }
+            JSON);
+        $components = $analysis->openapi->components;
+        $components->responses[] = $duplicated = new OA\Response(['response' => 422, 'description' => 'Duplicated', '_context' => $this->context()]);
+        $analysis->addAnnotation($duplicated, $this->context());
+
+        (new AugmentErrorResponses())($analysis);
+
+        $path = current($analysis->openapi->paths);
+        $responses = [];
+        foreach ($path->post->responses as $response) {
+            $responses[(string) $response->response] = $response;
+        }
+        $refs = static fn (OA\Response $response): array => array_map(
+            static fn (OA\MediaType $mediaType): string => $mediaType->mediaType.' '.$mediaType->schema->ref,
+            array_values($response->content),
+        );
+
+        $this->assertSame(['application/json #/components/schemas/Error'], $refs($responses['409']));
+        $this->assertSame('Conflict', $responses['409']->description);
+        $this->assertSame([
+            'application/json #/components/schemas/CustomValidationError',
+            'application/xml #/components/schemas/CustomValidationError',
+        ], $refs($responses['422']));
+        $this->assertSame('Not valid', $responses['422']->description);
+        $mediaType = current($responses['422']->content);
+        $this->assertTrue($analysis->annotations->offsetExists($mediaType));
+        $this->assertTrue($analysis->annotations->offsetExists($mediaType->schema));
+
+        $this->assertTrue(Undefined::isDefault(
+            $responses['201']->content,
+            $responses['400']->content,
+            $responses['418']->content,
+            $responses['500']->content,
+            $responses['default']->content,
+            current($path->head->responses)->content,
+        ));
+        $this->assertSame('text/plain', current($responses['404']->content)->mediaType);
+    }
+
+    public function testAugmentErrorResponsesWithoutDefaultComponentResponse(): void
+    {
+        $analysis = $this->analysis('{"openapi": "3.1.0", "info": {"title": "t", "version": "1"}, "paths": {"/foo": {"get": {"responses": {"409": {"description": "Conflict"}}}}}, "components": {"responses": {"400": {"description": "Bad"}}}}');
+        (new AugmentErrorResponses())($analysis);
+
+        $this->assertTrue(Undefined::isDefault(current(current($analysis->openapi->paths)->get->responses)->content));
+    }
+
     public function testAugmentPathParameters(): void
     {
         $parameters = [
@@ -171,6 +271,63 @@ class ProcessorsTest extends TestCase
 
         $this->assertTrue($explicit->required);
         $this->assertFalse($inferred->required);
+    }
+
+    public function testAugmentQueryParametersUsesPathParameterSchemaResolvers(): void
+    {
+        $method = new \ReflectionMethod(ProcessorFixture::class, 'pathParameters');
+        $parameters = [];
+        foreach ($method->getParameters() as $reflector) {
+            $parameters[$reflector->getName()] = $parameter = 'query' === $reflector->getName() ? new OAT\QueryParameter(name: 'query') : new Path(name: $reflector->getName());
+            $parameter->_context = new Context(['reflector' => $reflector], $this->context());
+        }
+
+        $skipped = new class implements PathParameterSchemaResolverInterface {
+            public array $calls = [];
+
+            public function resolve(\ReflectionParameter $reflector, PathParameter $parameter): bool
+            {
+                $this->calls[] = $reflector->getName();
+
+                return false;
+            }
+        };
+        $resolved = new class implements PathParameterSchemaResolverInterface {
+            public function resolve(\ReflectionParameter $reflector, PathParameter $parameter): bool
+            {
+                if (ProcessorId::class !== $reflector->getType()->getName()) {
+                    return false;
+                }
+
+                $parameter->description = 'The identifier';
+                $parameter->schema->type = 'string';
+                $parameter->schema->format = 'uuid';
+
+                return true;
+            }
+        };
+        $unreachable = new class implements PathParameterSchemaResolverInterface {
+            public function resolve(\ReflectionParameter $reflector, PathParameter $parameter): bool
+            {
+                throw new \LogicException(\sprintf('The chain must stop before the "%s" parameter gets here.', $reflector->getName()));
+            }
+        };
+
+        (new AugmentQueryParameters([$skipped, $resolved]))->setGenerator(new Generator())(new Analysis(array_values($parameters), $this->context()));
+
+        // only path parameters typed with a class reach the resolvers
+        $this->assertSame(['id', 'other'], $skipped->calls);
+        $this->assertSame('string', $parameters['id']->schema->type);
+        $this->assertSame('uuid', $parameters['id']->schema->format);
+        $this->assertSame('The identifier', $parameters['id']->description);
+        $this->assertTrue(Undefined::isDefault($parameters['other']->schema->format));
+        $this->assertSame('string', $parameters['slug']->schema->type);
+
+        $typed = new Path(name: 'id', schema: new OAT\Schema(type: 'integer'));
+        $typed->_context = new Context(['reflector' => $method->getParameters()[0]], $this->context());
+        (new AugmentQueryParameters([$unreachable]))->setGenerator(new Generator())(new Analysis([$typed], $this->context()));
+
+        $this->assertSame('integer', $typed->schema->type);
     }
 
     public function testAugmentParameterConstraintsMarksConstrainedParametersAsRequired(): void
@@ -300,6 +457,18 @@ class ProcessorFixture
 
     #[Assert\Regex('')]
     public ?string $emptyPattern = null;
+
+    public function pathParameters(ProcessorId $id, ProcessorOther $other, string $slug, ?ProcessorId $query = null): void
+    {
+    }
+}
+
+class ProcessorId
+{
+}
+
+class ProcessorOther
+{
 }
 
 class ProcessorQuery

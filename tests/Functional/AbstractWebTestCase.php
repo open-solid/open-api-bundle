@@ -104,6 +104,24 @@ class AbstractWebTestCase extends WebTestCase
         $this->assertJsonStringEqualsJsonFile($this->snapshot($filename, $content, $save), $content);
     }
 
+    /**
+     * Compares a validation error with its snapshot. Symfony 8.2 gives the parameters of a
+     * violation with their own type, older versions give strings: the snapshot has strings.
+     */
+    protected function assertSameValidationErrorContent(string $content, string $filename): void
+    {
+        $error = json_decode($content, true, flags: \JSON_THROW_ON_ERROR);
+
+        foreach ($error['violations'] ?? [] as $i => $violation) {
+            $error['violations'][$i]['parameters'] = array_map(
+                static fn (mixed $value): mixed => \is_int($value) || \is_float($value) ? (string) $value : $value,
+                $violation['parameters'] ?? [],
+            );
+        }
+
+        $this->assertSameFileResponseContent(json_encode($error, \JSON_THROW_ON_ERROR), $filename);
+    }
+
     protected function assertSameFileContent(string $content, string $filename, bool $save = false): void
     {
         $this->assertStringEqualsFile($this->snapshot($filename, $content, $save), $content);

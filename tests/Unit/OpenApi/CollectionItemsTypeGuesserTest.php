@@ -39,6 +39,23 @@ class CollectionItemsTypeGuesserTest extends TestCase
         $this->assertSame($expected, CollectionItemsTypeGuesser::guess(new \ReflectionMethod(CollectionFixture::class, $method)));
     }
 
+    public static function provideTypeArguments(): iterable
+    {
+        yield ['generic', 0, \stdClass::class];
+        yield ['generic', 1, 'integer'];
+        yield ['generic', 2, null];
+        yield ['nullableGeneric', 0, \stdClass::class];
+        yield ['objects', 0, null];
+        yield ['notACollection', 0, null];
+        yield ['invalidDocblock', 0, null];
+    }
+
+    #[DataProvider('provideTypeArguments')]
+    public function testGuessTypeArgument(string $method, int $index, ?string $expected): void
+    {
+        $this->assertSame($expected, CollectionItemsTypeGuesser::guessTypeArgument(new \ReflectionMethod(CollectionFixture::class, $method), $index));
+    }
+
     public function testGuessParameterType(): void
     {
         $this->assertSame(\stdClass::class, CollectionItemsTypeGuesser::guess(new \ReflectionParameter([CollectionFixture::class, 'parameter'], 'items')));
@@ -47,6 +64,18 @@ class CollectionItemsTypeGuesserTest extends TestCase
 
 class CollectionFixture
 {
+    /** @return CollectionGeneric<\stdClass, int> */
+    public function generic(): CollectionGeneric
+    {
+        return new CollectionGeneric();
+    }
+
+    /** @return CollectionGeneric<\stdClass, int>|null */
+    public function nullableGeneric(): ?CollectionGeneric
+    {
+        return null;
+    }
+
     /** @return list<\stdClass> */
     public function objects(): array
     {
@@ -109,4 +138,12 @@ class CollectionFixture
     public function parameter(array $items): void
     {
     }
+}
+
+/**
+ * @template T
+ * @template U
+ */
+class CollectionGeneric
+{
 }

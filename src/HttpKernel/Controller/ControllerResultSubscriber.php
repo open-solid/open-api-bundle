@@ -13,9 +13,10 @@ declare(strict_types=1);
 
 namespace OpenSolid\OpenApiBundle\HttpKernel\Controller;
 
-use OpenApi\Annotations\Operation;
-use OpenApi\Attributes as OA;
-use OpenApi\Undefined;
+use OpenSolid\OpenApiBundle\Model\GetOrCreateResource;
+use OpenSolid\OpenApiBundle\Model\PageResponse;
+use OpenSolid\OpenApiBundle\Model\PaginatorInterface;
+use OpenSolid\OpenApiBundle\Model\ResponseOptions;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ViewEvent;
@@ -45,22 +46,37 @@ readonly class ControllerResultSubscriber implements EventSubscriberInterface
         $controllerMetadata = property_exists($event, 'controllerMetadata') ? $event->controllerMetadata : $event->controllerArgumentsEvent;
         $controllerAttributes = $controllerMetadata?->getAttributes() ?? [];
 
+        $options = $result instanceof ResponseOptions ? $result : null;
+        $result = null === $options ? $result : $options->response;
+        $statusCode = $options?->statusCode;
+
+        if ($result instanceof GetOrCreateResource) {
+            $statusCode ??= $result->created ? 201 : 200;
+            $result = $result->resource;
+        } elseif ($result instanceof PaginatorInterface) {
+            $items = iterator_to_array($result, false);
+            $result = ControllerOperation::isPaginated($controllerAttributes, $event->getRequest()) ? new PageResponse($items, $result->getTotalItems()) : $items;
+        }
+
         if (null === $result) {
-            $event->setResponse(new Response(status: $this->guessStatusCode($controllerAttributes, 204)));
-
+            $response = new Response(status: $statusCode ?? $this->guessStatusCode($controllerAttributes, 204));
+        } elseif (null === $controllerMetadata) {
             return;
+        } else {
+            $request = $event->getRequest();
+            $content = $this->serializer->serialize($result, $request->getPreferredFormat('json'));
+            $contentType = $request->getAcceptableContentTypes()[0] ?? $request->headers->get('CONTENT_TYPE', 'application/json');
+
+            $response = new Response($content, $statusCode ?? $this->guessStatusCode($controllerAttributes), ['Content-Type' => $contentType]);
         }
 
-        if (null === $controllerMetadata) {
-            return;
+        $response->headers->add($options?->headers ?? []);
+
+        foreach ($options?->cookies ?? [] as $cookie) {
+            $response->headers->setCookie($cookie);
         }
 
-        $request = $event->getRequest();
-        $content = $this->serializer->serialize($result, $request->getPreferredFormat('json'));
-        $statusCode = $this->guessStatusCode($controllerAttributes);
-        $contentType = $request->getAcceptableContentTypes()[0] ?? $request->headers->get('CONTENT_TYPE', 'application/json');
-
-        $event->setResponse(new Response($content, $statusCode, ['Content-Type' => $contentType]));
+        $event->setResponse($response);
     }
 
     /**
@@ -68,35 +84,7 @@ readonly class ControllerResultSubscriber implements EventSubscriberInterface
      */
     protected function guessStatusCode(array $controllerAttributes, ?int $default = null): int
     {
-        foreach ($controllerAttributes as $attributes) {
-            foreach ($attributes as $attribute) {
-                if (!$attribute instanceof Operation) {
-                    continue;
-                }
-
-                if (property_exists($attribute, 'statusCode') && null !== $attribute->statusCode) {
-                    return $attribute->statusCode;
-                }
-
-                if (null !== $default) {
-                    return $default;
-                }
-
-                if (!Undefined::isDefault($attribute->responses)) {
-                    foreach ($attribute->responses as $res) {
-                        if (is_numeric($res->response) && $res->response >= 200 && $res->response < 300) {
-                            return (int) $res->response;
-                        }
-                    }
-                }
-
-                if ($attribute instanceof OA\Post) {
-                    return 201;
-                }
-            }
-        }
-
-        return $default ?? 200;
+        return ControllerOperation::guessStatusCode($controllerAttributes, $default);
     }
 
     public static function getSubscribedEvents(): array

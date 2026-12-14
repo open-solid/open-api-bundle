@@ -15,6 +15,7 @@ namespace OpenSolid\Tests\OpenApiBundle\Unit\Routing;
 
 use OpenSolid\OpenApiBundle\Routing\Attribute\Delete;
 use OpenSolid\OpenApiBundle\Routing\Attribute\Get;
+use OpenSolid\OpenApiBundle\Routing\Attribute\GetCollection;
 use OpenSolid\OpenApiBundle\Routing\Attribute\Head;
 use OpenSolid\OpenApiBundle\Routing\Attribute\Options;
 use OpenSolid\OpenApiBundle\Routing\Attribute\Patch;
@@ -29,6 +30,7 @@ class ApiRouteTraitTest extends TestCase
     public static function provideAttributes(): iterable
     {
         yield [Get::class, 'GET'];
+        yield [GetCollection::class, 'GET'];
         yield [Post::class, 'POST'];
         yield [Put::class, 'PUT'];
         yield [Patch::class, 'PATCH'];
@@ -57,6 +59,15 @@ class ApiRouteTraitTest extends TestCase
         $this->assertSame('a and b', (new Get('/foo', condition: 'a', when: 'b'))->route->condition);
     }
 
+    public function testPagination(): void
+    {
+        $this->assertTrue((new GetCollection('/foo'))->pagination);
+        $this->assertFalse((new GetCollection('/foo', pagination: false))->pagination);
+        $this->assertFalse((new Get('/foo'))->pagination);
+        $this->assertTrue((new Get('/foo', pagination: true))->pagination);
+        $this->assertFalse((new Post('/foo'))->pagination);
+    }
+
     public function testUnknownPropertyIsNull(): void
     {
         $attribute = new Get('/foo');
@@ -76,7 +87,7 @@ class ApiRouteTraitTest extends TestCase
 
     public function testCustomPropertiesAreNotSerialized(): void
     {
-        $data = json_decode(json_encode(new Get('/foo', name: 'foo', itemsType: 'Foo', when: 'true', statusCode: 299)), true);
+        $data = json_decode(json_encode(new Get('/foo', name: 'foo', itemsType: 'Foo', when: 'true', statusCode: 299, pagination: true)), true);
 
         $this->assertSame(['operationId' => 'foo'], $data);
     }
