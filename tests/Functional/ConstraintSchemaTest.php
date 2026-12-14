@@ -53,6 +53,6 @@ class ConstraintSchemaTest extends AbstractWebTestCase
         ]);
 
         self::assertResponseIsUnprocessable();
-        $this->assertSameFileResponseContent($client->getResponse()->getContent(), 'validation_error.json');
+        $this->assertSameValidationErrorContent($client->getResponse()->getContent(), 'validation_error.json');
     }
 }

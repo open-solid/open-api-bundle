@@ -24,8 +24,8 @@ use Symfony\Component\TypeInfo\TypeResolver\TypeResolver;
 use Symfony\Component\TypeInfo\TypeResolver\TypeResolverInterface;
 
 /**
- * Guesses the items type of an array from its docblock, e.g. "@return list<ResourceView>"
- * or "@param ResourceView[] $payload".
+ * Guesses the items type of an array from its docblock, e.g. "@return list<ResourceView>",
+ * "@param ResourceView[] $payload" or "@var list<Status>".
  */
 final class CollectionItemsTypeGuesser
 {
@@ -34,7 +34,7 @@ final class CollectionItemsTypeGuesser
     /**
      * @return string|null a class name or an OpenAPI scalar type, null when the items type is unknown
      */
-    public static function guess(\ReflectionFunctionAbstract|\ReflectionParameter $reflector): ?string
+    public static function guess(\ReflectionFunctionAbstract|\ReflectionParameter|\ReflectionProperty $reflector): ?string
     {
         try {
             $type = (self::$typeResolver ??= TypeResolver::create())->resolve($reflector);

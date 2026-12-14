@@ -18,6 +18,7 @@ use OpenApi\Annotations as OA;
 use OpenApi\GeneratorAwareInterface;
 use OpenApi\GeneratorAwareTrait;
 use OpenApi\Undefined;
+use OpenSolid\OpenApiBundle\OpenApi\Analyser\Guesser\CollectionItemsTypeGuesser;
 use OpenSolid\OpenApiBundle\OpenApi\Constraint\ConstraintSchemaApplier;
 
 /**
@@ -33,8 +34,10 @@ use OpenSolid\OpenApiBundle\OpenApi\Constraint\ConstraintSchemaApplier;
  *
  * An enum that already resolved to a $ref keeps it.
  *
- * Finally it cleans up a `type` that still holds a raw PHP class name, which is how the
- * swagger-php type resolver reports the value type of a `list<T>`.
+ * The items of a `list<SomeEnum>` get the same inline cases. Older swagger-php versions
+ * report the value type of a `list<T>` as a raw PHP class name in `items.type`, and newer
+ * versions drop it. This processor handles the two cases, and it cleans up a `type` that
+ * still holds a raw PHP class name.
  */
 class AugmentEnumSchemas implements ProcessorInterface, GeneratorAwareInterface
 {
@@ -62,6 +65,7 @@ class AugmentEnumSchemas implements ProcessorInterface, GeneratorAwareInterface
             }
 
             $this->inferFromReflection($schema, $schema->_context->reflector ?? null, true);
+            $this->inferItemsFromReflection($schema, $schema->_context->reflector ?? null);
             $this->resolveClassStringType($schema);
         }
 
@@ -71,6 +75,7 @@ class AugmentEnumSchemas implements ProcessorInterface, GeneratorAwareInterface
             }
 
             $this->inferFromReflection($parameter->schema, $parameter->_context->reflector ?? null, false);
+            $this->inferItemsFromReflection($parameter->schema, $parameter->_context->reflector ?? null);
             $this->resolveClassStringType($parameter->schema);
         }
     }
@@ -111,6 +116,36 @@ class AugmentEnumSchemas implements ProcessorInterface, GeneratorAwareInterface
             if (true === $schema->nullable) {
                 $schema->enum[] = null;
             }
+        }
+    }
+
+    /**
+     * Inlines the cases of the enum that a docblock gives as the items type, e.g. `list<SomeEnum>`.
+     *
+     * Items that have a type, a $ref or an enum are left alone.
+     */
+    private function inferItemsFromReflection(OA\Schema $schema, ?\Reflector $reflector): void
+    {
+        $items = $schema->items;
+
+        if (!$items instanceof OA\Items
+            || !Undefined::isDefault($items->type)
+            || !Undefined::isDefault($items->ref)
+            || !Undefined::isDefault($items->enum)
+        ) {
+            return;
+        }
+
+        $reflector = ConstraintSchemaApplier::resolveReflector($reflector);
+
+        if (null === $reflector) {
+            return;
+        }
+
+        $class = CollectionItemsTypeGuesser::guess($reflector);
+
+        if (null !== $class && enum_exists($class)) {
+            $this->applyEnum($items, new \ReflectionEnum($class));
         }
     }
 

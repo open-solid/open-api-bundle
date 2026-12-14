@@ -570,11 +570,9 @@
                         "type": "string"
                     },
                     "parameters": {
-                        "description": "The values applied to the message template, keyed by placeholder.",
+                        "description": "The values applied to the message template, keyed by placeholder. A value is a string or a number.",
                         "type": "object",
-                        "additionalProperties": {
-                            "type": "string"
-                        }
+                        "additionalProperties": true
                     },
                     "type": {
                         "description": "A URI reference that identifies the failed rule.",

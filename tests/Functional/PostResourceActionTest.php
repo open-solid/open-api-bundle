@@ -61,7 +61,7 @@ class PostResourceActionTest extends AbstractWebTestCase
 
         self::assertResponseIsUnprocessable();
         $this->assertJson($content);
-        $this->assertSameFileResponseContent($content, 'validation_error1.json');
+        $this->assertSameValidationErrorContent($content, 'validation_error1.json');
     }
 
     public function testValidation2(): void
@@ -76,6 +76,6 @@ class PostResourceActionTest extends AbstractWebTestCase
 
         self::assertResponseIsUnprocessable();
         $this->assertJson($content);
-        $this->assertSameFileResponseContent($content, 'validation_error2.json');
+        $this->assertSameValidationErrorContent($content, 'validation_error2.json');
     }
 }
