@@ -77,6 +77,34 @@ class OpenApiControllerTest extends TestCase
         $this->assertStringContainsString('OpenAPI spec is invalid.', $content);
     }
 
+    public function testDefaultAcceptOfTheSwaggerUiRequests(): void
+    {
+        $controller = new OpenApiController($this->createGenerator(__DIR__.'/Fixtures/Invalid'));
+        $content = $controller->index($this->createStub(UrlGeneratorInterface::class))->getContent();
+
+        $this->assertStringContainsString('requestInterceptor:', $content);
+        $this->assertStringContainsString("if (!request.loadSpec && '*/*' === request.headers.accept) {", $content);
+        $this->assertStringContainsString('request.headers.accept = "application\/json";', $content);
+    }
+
+    public function testAnotherDefaultAcceptIsEncodedForJavaScript(): void
+    {
+        $controller = new OpenApiController($this->createGenerator(__DIR__.'/Fixtures/Invalid'), null, 'application/xml";</script><b>\'&');
+        $content = $controller->index($this->createStub(UrlGeneratorInterface::class))->getContent();
+
+        $this->assertStringContainsString('request.headers.accept = "application\/xml\u0022;\u003C\/script\u003E\u003Cb\u003E\u0027\u0026";', $content);
+        $this->assertStringNotContainsString('<b>', $content);
+    }
+
+    public function testNoDefaultAccept(): void
+    {
+        $controller = new OpenApiController($this->createGenerator(__DIR__.'/Fixtures/Invalid'), null, null);
+        $content = $controller->index($this->createStub(UrlGeneratorInterface::class))->getContent();
+
+        $this->assertStringContainsString("dom_id: '#swagger-ui',", $content);
+        $this->assertStringNotContainsString('requestInterceptor', $content);
+    }
+
     #[DataProvider('provideActions')]
     public function testUnknownAudience(string $action): void
     {

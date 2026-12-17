@@ -56,6 +56,20 @@ if ($audiences ?? []) { ?>
         window.ui = SwaggerUIBundle({
             url: '<?= $url ?>',
             dom_id: '#swagger-ui',
+<?php
+if (null !== ($default_accept ?? null)) { ?>
+            requestInterceptor: (request) => {
+                // Only the "Try it out" request has the lower-case "accept" key. Swagger UI sets it to "*/*"
+                // when the selected media type is its default value. The requests for the OpenAPI document
+                // and for OAuth 2.0 have an "Accept" key or no key, so they do not change.
+                if (!request.loadSpec && '*/*' === request.headers.accept) {
+                    request.headers.accept = <?= json_encode($default_accept, \JSON_HEX_TAG | \JSON_HEX_AMP | \JSON_HEX_APOS | \JSON_HEX_QUOT | \JSON_THROW_ON_ERROR) ?>;
+                }
+
+                return request;
+            },
+<?php
+} ?>
         });
     };
 </script>
