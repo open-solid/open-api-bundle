@@ -252,6 +252,29 @@ The `Generators` service holds one `Generator` for each audience. To autowire th
 audience, name the argument after it: `Generator $partnerGenerator`. A `Generator` argument with
 another name gets the default audience.
 
+## Swagger UI
+
+Swagger UI sends `Accept: */*` for a "Try it out" request when the selected media type of the
+response is `application/json`. The API then does not know that the client wants JSON. Thus, the
+page of the bundle replaces this header:
+
+```yaml
+# config/packages/openapi.yaml
+openapi:
+    swagger_ui:
+        default_accept: 'application/json' # default
+```
+
+- The option applies only when a "Try it out" request asks for any media type (`*/*`). Another
+  media type that the user selects in the page does not change.
+- The page cannot tell a `*/*` media type that the response declares from the `*/*` that Swagger UI
+  sends by default. The option replaces the two.
+- The requests for the OpenAPI document and for OAuth 2.0 do not change.
+- Use `null` to keep the header of Swagger UI.
+- A custom template gets the value in the `$default_accept` variable. If you replace the definition
+  of the `OpenApiController` service, give `'%openapi.swagger_ui.default_accept%'` as its
+  `$defaultAccept` argument. If you do not, the controller uses `application/json`.
+
 ## Controller Decorators
 
 By default, a kernel listener serializes the controller results with the Symfony Serializer. As an

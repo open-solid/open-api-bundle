@@ -88,6 +88,7 @@ class AudiencesTest extends AbstractWebTestCase
 
         self::assertResponseIsSuccessful();
         $this->assertStringContainsString("url: 'openapi.json'", $content);
+        $this->assertStringContainsString('request.headers.accept = "application\/json";', $content);
         $this->assertStringContainsString('href="openapi/partner-v2"', $content);
         $this->assertMatchesRegularExpression('/font-weight: bold">store</', $content);
 

@@ -10,6 +10,7 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 use Symfony\Component\Serializer\SerializerInterface;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
+use function Symfony\Component\DependencyInjection\Loader\Configurator\param;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
 
@@ -19,6 +20,8 @@ return static function (ContainerConfigurator $container): void {
             ->args([
                 service(Generators::class),
             ])
+            // a named argument, so the index of "$template" stays free for the application
+            ->arg('$defaultAccept', param('openapi.swagger_ui.default_accept'))
             ->tag('controller.service_arguments')
 
         ->set(ControllerResultSubscriber::class)

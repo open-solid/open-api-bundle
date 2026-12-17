@@ -85,6 +85,7 @@ class OpenApiBundle extends AbstractBundle
             ->set('openapi.default_audience', $defaultAudience)
             ->set('openapi.audiences', array_keys($audiences))
             ->set('openapi.cache_headers.vary', $config['cache_headers']['vary'])
+            ->set('openapi.swagger_ui.default_accept', $config['swagger_ui']['default_accept'])
         ;
 
         $container->import('../config/services.php');

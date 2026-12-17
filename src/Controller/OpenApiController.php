@@ -26,9 +26,14 @@ readonly class OpenApiController
 {
     private string $template;
 
+    /**
+     * @param string|null $defaultAccept the "Accept" header of a "Try it out" request, when Swagger UI
+     *                                   asks for any media type; null to keep the header of Swagger UI
+     */
     public function __construct(
         private Generators $generators,
         ?string $template = null,
+        private ?string $defaultAccept = 'application/json',
     ) {
         $this->template = $template ?? \dirname(__DIR__, 2).'/templates/openapi_ui.html.php';
     }
@@ -56,6 +61,7 @@ readonly class OpenApiController
             'validation_errors' => $validationErrors,
             'audience' => $audience ?? $this->generators->getDefaultAudience(),
             'audiences' => $audiences,
+            'default_accept' => $this->defaultAccept,
         ]);
 
         return new Response($content);

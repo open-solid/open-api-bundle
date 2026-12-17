@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace OpenSolid\Tests\OpenApiBundle\Unit\DependencyInjection;
 
 use OpenSolid\CallableInvoker\Decorator\CallableDecoratorInterface;
+use OpenSolid\OpenApiBundle\Controller\OpenApiController;
 use OpenSolid\OpenApiBundle\Generator;
 use OpenSolid\OpenApiBundle\HttpKernel\Controller\Decorator\ApiResponseDecorator;
 use OpenSolid\OpenApiBundle\OpenApiBundle;
@@ -36,7 +37,28 @@ class ConfigurationTest extends TestCase
             'audiences' => [],
             'decorators' => false,
             'cache_headers' => ['vary' => ['Content-Type', 'Authorization', 'Origin']],
+            'swagger_ui' => ['default_accept' => 'application/json'],
         ], $this->process([]));
+    }
+
+    public static function provideDefaultAccepts(): iterable
+    {
+        yield 'default' => [[], 'application/json'];
+        yield 'no options' => [['swagger_ui' => null], 'application/json'];
+        yield 'another media type' => [['swagger_ui' => ['default_accept' => 'application/xml']], 'application/xml'];
+        yield 'null' => [['swagger_ui' => ['default_accept' => null]], null];
+    }
+
+    #[DataProvider('provideDefaultAccepts')]
+    public function testSwaggerUiDefaultAccept(array $config, ?string $expected): void
+    {
+        $this->assertSame($expected, $this->process($config)['swagger_ui']['default_accept']);
+
+        $container = $this->load($config);
+
+        $this->assertSame($expected, $container->getParameter('openapi.swagger_ui.default_accept'));
+        $this->assertSame('%openapi.swagger_ui.default_accept%', $container->getDefinition(OpenApiController::class)->getArgument('$defaultAccept'));
+        $this->assertCount(2, $container->getDefinition(OpenApiController::class)->getArguments());
     }
 
     public function testAudiences(): void
@@ -82,6 +104,14 @@ class ConfigurationTest extends TestCase
         yield 'unknown default audience' => [
             ['default_audience' => 'store', 'audiences' => ['partner' => ['paths' => ['src']], 'admin' => ['paths' => ['src']]]],
             'The "openapi.default_audience" option refers to the unknown audience "store". Declared audiences are: "partner", "admin".',
+        ];
+        yield 'empty default accept' => [
+            ['swagger_ui' => ['default_accept' => '']],
+            'The "openapi.swagger_ui.default_accept" option must be a media type or null, "" given.',
+        ];
+        yield 'default accept that is not a string' => [
+            ['swagger_ui' => ['default_accept' => true]],
+            'The "openapi.swagger_ui.default_accept" option must be a media type or null, true given.',
         ];
         yield 'default audience without audiences' => [
             ['default_audience' => 'store'],
